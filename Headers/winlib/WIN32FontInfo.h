@@ -33,6 +33,8 @@
 @interface WIN32FontInfo : GSFontInfo
 {
   HFONT hFont;
+  /* Glyph advancements, 256 code units to a page, filled on first use. */
+  float *advancementPages[256];
 }
 
 - (void) draw: (const char*)s length: (int)len 

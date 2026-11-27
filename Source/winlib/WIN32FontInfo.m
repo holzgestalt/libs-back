@@ -146,6 +146,12 @@ win32_font_available(NSString *fontName)
 
 - (void) dealloc
 {
+  int page;
+
+  for (page = 0; page < 256; page++)
+    {
+      free(advancementPages[page]);
+    }
   if (hFont)
     {
       DeleteObject(hFont);
@@ -179,22 +185,36 @@ win32_font_available(NSString *fontName)
 
 - (NSSize) advancementForGlyph: (NSGlyph)glyph
 {
-  unichar u = (unichar)glyph;
-  HDC hdc;
-  float w;
-  ABCFLOAT abc;
-  HFONT old;
-
-  hdc = CreateCompatibleDC(NULL);
-  old = SelectObject(hdc, hFont);
   // FIXME ... currently a gnustep glyph is a unichar ... what if that changes.
-  GetCharABCWidthsFloatW(hdc, u, u, &abc);
-  SelectObject(hdc, old);
-  DeleteDC(hdc);
+  unichar u = (unichar)glyph;
+  float *page = advancementPages[u >> 8];
 
-  //NSLog(@"Width for %d is %f or %f", glyph, w, (abc.abcfA + abc.abcfB + abc.abcfC));
-  w = abc.abcfA + abc.abcfB + abc.abcfC;
-  return NSMakeSize(w, 0);
+  /* Text layout asks for every glyph of every string it lays out, and a device
+     context per call made that slow: the widths are looked up a page of 256 at
+     a time and kept. */
+  if (page == NULL)
+    {
+      ABCFLOAT abc[256];
+      UINT first = u & 0xff00;
+      HDC hdc = CreateCompatibleDC(NULL);
+      HFONT old = SelectObject(hdc, hFont);
+      BOOL ok = GetCharABCWidthsFloatW(hdc, first, first + 255, abc);
+      int i;
+
+      SelectObject(hdc, old);
+      DeleteDC(hdc);
+      page = malloc(256 * sizeof(float));
+      if (page == NULL)
+        {
+          return NSMakeSize(ok ? abc[u & 0xff].abcfA + abc[u & 0xff].abcfB + abc[u & 0xff].abcfC : 0, 0);
+        }
+      for (i = 0; i < 256; i++)
+        {
+          page[i] = ok ? abc[i].abcfA + abc[i].abcfB + abc[i].abcfC : 0;
+        }
+      advancementPages[u >> 8] = page;
+    }
+  return NSMakeSize(page[u & 0xff], 0);
 }
 
 - (NSRect) boundingRectForGlyph: (NSGlyph)glyph

@@ -316,7 +316,9 @@
 
 - (LRESULT) decodeWM_MOVINGParams:(HWND)hwnd : (WPARAM)wParam : (LPARAM)lParam
 {
-  [EVENT_WINDOW(hwnd) display];
+  /* Nothing to draw: a window's contents don't change while it moves, and
+     Windows keeps them. A full display here ran for every mouse movement of
+     the drag. */
   return TRUE;
 }
 

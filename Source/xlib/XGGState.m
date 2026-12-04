@@ -664,6 +664,8 @@ static Region emptyRegion;
   BOOL do_copy, source_alpha;
   XGCValues comp_gcv;
 
+  op = GSOperationWithoutBlending(op);
+
   if (!source)
     source = self;
 
@@ -899,6 +901,7 @@ static Region emptyRegion;
   CGFloat gray = 0.0;
   BOOL    highlight = NO;
 
+  op = GSOperationWithoutBlending(op);
   [self _useAlphaBuffer];
 
   /* A raster function can only express a copy and a clear.  It happens to

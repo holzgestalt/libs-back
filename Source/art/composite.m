@@ -465,7 +465,7 @@ static BOOL _rect_advance(rect_trace_t *t, int *x0, int *x1)
     BOOL dst_needs_alpha;
     op = [self _composite_func: !ags->wi->has_alpha : NO
 	     : !wi->has_alpha : &dst_needs_alpha
-	     : composite_op : &blit_func];
+	     : GSOperationWithoutBlending(composite_op) : &blit_func];
     if (op == -1)
       return;
 
@@ -1211,6 +1211,7 @@ static BOOL _rect_advance(rect_trace_t *t, int *x0, int *x1)
                       op: (NSCompositingOperation)op
                 fraction: (CGFloat)delta
 {
+  op = GSOperationWithoutBlending(op);
   if (op == NSCompositeSourceOver)
     {
       [self dissolveGState: source
@@ -1250,6 +1251,7 @@ static BOOL _rect_advance(rect_trace_t *t, int *x0, int *x1)
   {
     BOOL dest_needs_alpha;
 
+    op = GSOperationWithoutBlending(op);
     /* TODO: which color? using fill_color for now */
     op = [self _composite_func: fill_color[3] == 255 : fill_color[3] == 0
 	     : !wi->has_alpha : &dest_needs_alpha

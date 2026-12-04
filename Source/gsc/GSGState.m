@@ -782,6 +782,7 @@ typedef enum {
   fillColor.field[AINDEX] = 1.0;
   [self setColor: &fillColor state: COLOR_BOTH];
 
+  _compositingOperation = NSCompositeSourceOver;
   charSpacing = 0;
   textMode    = GSTextFill;
   if (textCtm)

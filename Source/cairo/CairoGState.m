@@ -1042,8 +1042,14 @@ _set_op(cairo_t *ct, NSCompositingOperation op)
       cairo_set_operator(ct, CAIRO_OPERATOR_XOR);
       break;
     case NSCompositePlusDarker:
-      // FIXME: There is no match for this operation in cairo!!!
+      /* FIXME: There is no match for this operation in cairo!!!
+         Multiply is the nearest that darkens an opaque destination, where
+         saturate draws nothing at all. */
+#if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 9, 4)
+      cairo_set_operator(ct, CAIRO_OPERATOR_MULTIPLY);
+#else
       cairo_set_operator(ct, CAIRO_OPERATOR_SATURATE);
+#endif
       break;
     case NSCompositeHighlight:
       // MacOSX 10.4 documentation maps this value onto NSCompositeSourceOver
@@ -1052,8 +1058,97 @@ _set_op(cairo_t *ct, NSCompositingOperation op)
     case NSCompositePlusLighter:
       cairo_set_operator(ct, CAIRO_OPERATOR_ADD);
       break;
+#if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 9, 4)
+    case NSCompositeMultiply:
+      cairo_set_operator(ct, CAIRO_OPERATOR_MULTIPLY);
+      break;
+    case NSCompositeScreen:
+      cairo_set_operator(ct, CAIRO_OPERATOR_SCREEN);
+      break;
+    case NSCompositeOverlay:
+      cairo_set_operator(ct, CAIRO_OPERATOR_OVERLAY);
+      break;
+    case NSCompositeDarken:
+      cairo_set_operator(ct, CAIRO_OPERATOR_DARKEN);
+      break;
+    case NSCompositeLighten:
+      cairo_set_operator(ct, CAIRO_OPERATOR_LIGHTEN);
+      break;
+    case NSCompositeColorDodge:
+      cairo_set_operator(ct, CAIRO_OPERATOR_COLOR_DODGE);
+      break;
+    case NSCompositeColorBurn:
+      cairo_set_operator(ct, CAIRO_OPERATOR_COLOR_BURN);
+      break;
+    case NSCompositeSoftLight:
+      cairo_set_operator(ct, CAIRO_OPERATOR_SOFT_LIGHT);
+      break;
+    case NSCompositeHardLight:
+      cairo_set_operator(ct, CAIRO_OPERATOR_HARD_LIGHT);
+      break;
+    case NSCompositeDifference:
+      cairo_set_operator(ct, CAIRO_OPERATOR_DIFFERENCE);
+      break;
+    case NSCompositeExclusion:
+      cairo_set_operator(ct, CAIRO_OPERATOR_EXCLUSION);
+      break;
+    case NSCompositeHue:
+      cairo_set_operator(ct, CAIRO_OPERATOR_HSL_HUE);
+      break;
+    case NSCompositeSaturation:
+      cairo_set_operator(ct, CAIRO_OPERATOR_HSL_SATURATION);
+      break;
+    case NSCompositeColor:
+      cairo_set_operator(ct, CAIRO_OPERATOR_HSL_COLOR);
+      break;
+    case NSCompositeLuminosity:
+      cairo_set_operator(ct, CAIRO_OPERATOR_HSL_LUMINOSITY);
+      break;
+#else
+    case NSCompositeMultiply:
+    case NSCompositeScreen:
+    case NSCompositeOverlay:
+    case NSCompositeDarken:
+    case NSCompositeLighten:
+    case NSCompositeColorDodge:
+    case NSCompositeColorBurn:
+    case NSCompositeSoftLight:
+    case NSCompositeHardLight:
+    case NSCompositeDifference:
+    case NSCompositeExclusion:
+    case NSCompositeHue:
+    case NSCompositeSaturation:
+    case NSCompositeColor:
+    case NSCompositeLuminosity:
+      cairo_set_operator(ct, CAIRO_OPERATOR_OVER);
+      break;
+#endif
     default:
       cairo_set_operator(ct, CAIRO_OPERATOR_SOURCE);
+    }
+}
+
+/* Paths, text and gradients are drawn with the operator of the cairo context,
+   so it has to follow the compositing operation. */
+- (void) setCompositingOperation: (NSCompositingOperation)operation
+{
+  [super setCompositingOperation: operation];
+  if (_ct)
+    {
+      _set_op(_ct, operation);
+      switch (cairo_get_operator(_ct))
+        {
+        /* With these cairo also clears everything outside of the shape being
+           drawn, up to the clip. */
+        case CAIRO_OPERATOR_IN:
+        case CAIRO_OPERATOR_OUT:
+        case CAIRO_OPERATOR_DEST_IN:
+        case CAIRO_OPERATOR_DEST_ATOP:
+          cairo_set_operator(_ct, CAIRO_OPERATOR_OVER);
+          break;
+        default:
+          break;
+        }
     }
 }
 
@@ -1556,6 +1651,7 @@ _set_op(cairo_t *ct, NSCompositingOperation op)
   if (copyOnSelf)
     {
       cairo_pop_group_to_source(_ct);
+      cairo_set_operator(_ct, CAIRO_OPERATOR_OVER);
       cairo_paint(_ct);
     }
 

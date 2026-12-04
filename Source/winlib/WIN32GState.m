@@ -613,7 +613,7 @@ BOOL alpha_blend_source_over(HDC destDC,
         }
     }
 
-  switch (op)
+  switch (GSOperationWithoutBlending(op))
     {
     case NSCompositeSourceOver:
     case NSCompositeHighlight:
@@ -661,7 +661,7 @@ BOOL alpha_blend_source_over(HDC destDC,
 - (void) compositerect: (NSRect)aRect
                     op: (NSCompositingOperation)op
 {
-  switch (op)
+  switch (GSOperationWithoutBlending(op))
     {
       case   NSCompositeClear:
 	{
@@ -721,7 +721,8 @@ BOOL alpha_blend_source_over(HDC destDC,
       case   NSCompositeXOR:
       case   NSCompositePlusDarker:
       default:
-	if ((op == NSCompositeSourceOver) && (fillColor.field[AINDEX] < 1.0))
+	if ((GSOperationWithoutBlending(op) == NSCompositeSourceOver)
+	    && (fillColor.field[AINDEX] < 1.0))
 	  {
 	    [self _blendRect: aRect withAlpha: fillColor.field[AINDEX]];
 	  }
@@ -913,7 +914,7 @@ BOOL alpha_blend_source_over(HDC destDC,
   // Concat the flip transform by prepending it to the CTM
   ModifyWorldTransform(hDC, &xForm2, MWT_LEFTMULTIPLY);
   
-  switch (op)
+  switch (GSOperationWithoutBlending(op))
     {
     case NSCompositeSourceOver:
     case NSCompositeHighlight:

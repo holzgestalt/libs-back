@@ -80,6 +80,21 @@ _opalBlendModeForOp(NSCompositingOperation op)
       case NSCompositeXOR:             return kCGBlendModeXOR;
       case NSCompositePlusDarker:      return kCGBlendModePlusDarker;
       case NSCompositePlusLighter:     return kCGBlendModePlusLighter;
+      case NSCompositeMultiply:         return kCGBlendModeMultiply;
+      case NSCompositeScreen:           return kCGBlendModeScreen;
+      case NSCompositeOverlay:          return kCGBlendModeOverlay;
+      case NSCompositeDarken:           return kCGBlendModeDarken;
+      case NSCompositeLighten:          return kCGBlendModeLighten;
+      case NSCompositeColorDodge:       return kCGBlendModeColorDodge;
+      case NSCompositeColorBurn:        return kCGBlendModeColorBurn;
+      case NSCompositeSoftLight:        return kCGBlendModeSoftLight;
+      case NSCompositeHardLight:        return kCGBlendModeHardLight;
+      case NSCompositeDifference:       return kCGBlendModeDifference;
+      case NSCompositeExclusion:        return kCGBlendModeExclusion;
+      case NSCompositeHue:              return kCGBlendModeHue;
+      case NSCompositeSaturation:       return kCGBlendModeSaturation;
+      case NSCompositeColor:            return kCGBlendModeColor;
+      case NSCompositeLuminosity:       return kCGBlendModeLuminosity;
       default:                         return kCGBlendModeNormal;
     }
 }

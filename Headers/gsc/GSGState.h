@@ -124,6 +124,18 @@ typedef enum {
 
 @end
 
+/** For backends that can't blend colours: returns NSCompositeSourceOver for the
+blend modes, and any other operation as it is. */
+static inline NSCompositingOperation
+GSOperationWithoutBlending(NSCompositingOperation op)
+{
+  if (op >= NSCompositeMultiply && op <= NSCompositeLuminosity)
+    {
+      return NSCompositeSourceOver;
+    }
+  return op;
+}
+
 /** Informal protocol to which backends can conform to when they support drawing a 
 graphics state with arbitrary transforms on the current graphics context. */
 @interface NSObject (GSDrawGState)

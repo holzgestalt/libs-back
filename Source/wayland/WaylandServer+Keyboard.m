@@ -164,7 +164,7 @@ keyboard_handle_key(void *data, struct wl_keyboard *keyboard, uint32_t serial,
   if (!window)
     return;
 
-  code = 0;
+  code = key + 8;
   if (key == 28)
     {
       sym = NSCarriageReturnCharacter;
@@ -175,8 +175,6 @@ keyboard_handle_key(void *data, struct wl_keyboard *keyboard, uint32_t serial,
     }
   else
     {
-      code = key + 8;
-
       num_syms = xkb_state_key_get_syms(wlconfig->xkb.state, code, &syms);
 
       sym = XKB_KEY_NoSymbol;

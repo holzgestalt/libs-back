@@ -43,6 +43,9 @@
 #include "x11/XGServer.h"
 #include "x11/XGServerWindow.h"
 #include "x11/XGDragView.h"
+#include "gsc/GSForeignDrop.h"
+
+#include <unistd.h>
 
 /* Size of the dragged window */
 #define	DWZ	48
@@ -160,6 +163,130 @@ mimeTypeForPasteboardType(Display *xDisplay, NSZone *zone, NSArray *types)
 
 
 
+/* Whether a window belongs to a GNUstep application, which keeps what it
+ * drags in NSDragPboard: all of them have this property. */
+static BOOL
+isGNUstepWindow(Window window)
+{
+  Atom		attributes = XInternAtom(XDPY, "_GNUSTEP_WM_ATTR", False);
+  Atom		type = None;
+  int		format;
+  unsigned long	count, remaining;
+  unsigned char	*data = NULL;
+
+  XGetWindowProperty(XDPY, window, attributes, 0, 0, False, AnyPropertyType,
+		     &type, &format, &count, &remaining, &data);
+  if (data != NULL)
+    {
+      XFree(data);
+    }
+  return type != None;
+}
+
+/* Asks the application that drags something over our window for it in the
+ * given type, or returns nil when it doesn't answer. */
+static NSData *
+foreignDropData(Window window, Atom target)
+{
+  Atom		property = XInternAtom(XDPY, "_GNUSTEP_DROP", False);
+  NSDate	*limit;
+  XEvent	event;
+  Atom		type = None;
+  int		format = 0;
+  unsigned long	count = 0, remaining;
+  unsigned char	*bytes = NULL;
+  NSData	*data = nil;
+
+  XDeleteProperty(XDPY, window, property);
+  XConvertSelection(XDPY, dnd.XdndSelection, target, property, window,
+		    CurrentTime);
+  limit = [NSDate dateWithTimeIntervalSinceNow: GSForeignDropTimeout];
+  while (!XCheckTypedWindowEvent(XDPY, window, SelectionNotify, &event)
+    || event.xselection.selection != dnd.XdndSelection
+    || event.xselection.target != target)
+    {
+      if ([limit timeIntervalSinceNow] <= 0.0)
+	{
+	  NSDebugLLog(@"NSDragging", @"No answer from the drag's source");
+	  return nil;
+	}
+      usleep(2000);
+    }
+  if (event.xselection.property == None)
+    {
+      return nil;
+    }
+
+  XGetWindowProperty(XDPY, window, property, 0, 0x1FFFFFFF, True,
+		     AnyPropertyType, &type, &format, &count, &remaining,
+		     &bytes);
+  // Data sent in parts (INCR) isn't supported; it has format 32.
+  if (bytes != NULL && format == 8)
+    {
+      data = [NSData dataWithBytes: bytes length: count];
+    }
+  if (bytes != NULL)
+    {
+      XFree(bytes);
+    }
+  return data;
+}
+
+/* What an application that isn't GNUstep's drags over our window. */
+static NSPasteboard *
+foreignDropPasteboard(XEvent *xEvent)
+{
+  Window	window = xEvent->xclient.window;
+  Atom		three[4] = { None, None, None, None };
+  Atom		*offered = NULL;
+  Atom		*type;
+  Atom		uriList = XInternAtom(XDPY, "text/uri-list", False);
+  Atom		texts[3];
+  Atom		text = None;
+  BOOL		hasURIs = NO;
+  int		best = 3;
+  int		i;
+
+  texts[0] = XInternAtom(XDPY, "UTF8_STRING", False);
+  texts[1] = XInternAtom(XDPY, "text/plain;charset=utf-8", False);
+  texts[2] = XInternAtom(XDPY, "text/plain", False);
+
+  if (!XDND_ENTER_THREE_TYPES(xEvent))
+    {
+      xdnd_get_type_list(&dnd, XDND_ENTER_SOURCE_WIN(xEvent), &offered);
+    }
+  if (offered == NULL)
+    {
+      for (i = 0; i < XDND_THREE; i++)
+	{
+	  three[i] = XDND_ENTER_TYPE(xEvent, i);
+	}
+    }
+  for (type = offered != NULL ? offered : three; *type != None; type++)
+    {
+      if (*type == uriList)
+	{
+	  hasURIs = YES;
+	}
+      for (i = 0; i < best; i++)
+	{
+	  if (*type == texts[i])
+	    {
+	      best = i;
+	      text = *type;
+	    }
+	}
+    }
+  if (offered != NULL)
+    {
+      free(offered);
+    }
+
+  return GSForeignDropPasteboard(
+    hasURIs ? foreignDropData(window, uriList) : nil,
+    text != None ? foreignDropData(window, text) : nil);
+}
+
 @implementation XGDragView
 
 static	XGDragView	*sharedDragView = nil;
@@ -188,8 +315,19 @@ static	XGDragView	*sharedDragView = nil;
   dragSource = nil;
   destExternal = YES;
   operationMask = NSDragOperationAll;
+  // Until the first XdndPosition says what the source allows.
+  dragMask = NSDragOperationAll;
+  statusAction = NSDragOperationNone;
+  dnd.dragging_version = MIN((int)XDND_ENTER_VERSION(xEvent), XDND_VERSION);
 
-  ASSIGN(dragPasteboard, [NSPasteboard pasteboardWithName: NSDragPboard]);
+  if (isGNUstepWindow(XDND_ENTER_SOURCE_WIN(xEvent)))
+    {
+      ASSIGN(dragPasteboard, [NSPasteboard pasteboardWithName: NSDragPboard]);
+    }
+  else
+    {
+      ASSIGN(dragPasteboard, foreignDropPasteboard(xEvent));
+    }
 }
 
 - (void) updateDragInfoFromEvent: (NSEvent*)event
@@ -243,6 +381,7 @@ static	XGDragView	*sharedDragView = nil;
 	  Atom xaction;
 	  
 	  xaction = GSActionForDragOperation(action);
+	  statusAction = action;
 	  xdnd_send_status(&dnd, 
 			   [theEvent data1],
 			   window->ident,
@@ -253,7 +392,8 @@ static	XGDragView	*sharedDragView = nil;
 	}
       else if ([theEvent subtype] == GSAppKitDraggingFinished)
 	{
-	  xdnd_send_finished(&dnd, [theEvent data1], window->ident, 0);
+	  xdnd_send_finished(&dnd, [theEvent data1], window->ident,
+			     GSActionForDragOperation(statusAction));
 	}
     }
   else

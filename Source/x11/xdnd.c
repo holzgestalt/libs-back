@@ -35,7 +35,7 @@
 
 
 // #define DND_DEBUG 
-#define dnd_version_at_least(a,b) ((a) <= (b))
+#define dnd_version_at_least(a,b) ((a) >= (b))
 
 #ifdef DND_DEBUG
 #define dnd_debug(a,b...) printf("%s: %d: " a "\n", __FILE__, __LINE__ , ## b)
@@ -286,7 +286,7 @@ xdnd_send_drop(DndClass *dnd, Window window, Window from, unsigned long time)
 }
 
 void
-xdnd_send_finished(DndClass * dnd, Window window, Window from, int error)
+xdnd_send_finished(DndClass * dnd, Window window, Window from, Atom action)
 {
   XEvent xevent;
   memset (&xevent, 0, sizeof (xevent));
@@ -297,6 +297,11 @@ xdnd_send_finished(DndClass * dnd, Window window, Window from, int error)
   xevent.xclient.format = 32;
 
   XDND_FINISHED_TARGET_WIN (&xevent) = from;
+  if (dnd_version_at_least (dnd->dragging_version, 5))
+    {
+      XDND_FINISHED_ACCEPTED_SET (&xevent, action != None);
+      XDND_FINISHED_ACTION (&xevent) = action;
+    }
 
   XSendEvent (dnd->display, window, 0, 0, &xevent);
 }

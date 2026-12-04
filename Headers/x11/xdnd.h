@@ -24,7 +24,7 @@
 #ifndef _X_DND_H
 #define _X_DND_H
 
-#define XDND_VERSION 2
+#define XDND_VERSION 5
 
 /* XdndEnter */
 #define XDND_THREE 3
@@ -65,6 +65,8 @@
 
 /* XdndFinished */
 #define XDND_FINISHED_TARGET_WIN(e)	((e)->xclient.data.l[0])
+#define XDND_FINISHED_ACCEPTED_SET(e,b)	(e)->xclient.data.l[1] = ((b) ? 0x1L : 0)
+#define XDND_FINISHED_ACTION(e)		((e)->xclient.data.l[2])
 
 typedef struct _DndClass DndClass;
 
@@ -127,7 +129,7 @@ void xdnd_send_status (DndClass * dnd, Window window, Window from, int will_acce
 	     int want_position, int x, int y, int w, int h, Atom action);
 void xdnd_send_leave (DndClass * dnd, Window window, Window from);
 void xdnd_send_drop (DndClass * dnd, Window window, Window from, unsigned long etime);
-void xdnd_send_finished (DndClass * dnd, Window window, Window from, int error);
+void xdnd_send_finished (DndClass * dnd, Window window, Window from, Atom action);
 int xdnd_convert_selection (DndClass * dnd, Window window, Window requester, Atom type);
 int xdnd_set_selection_owner (DndClass * dnd, Window window, Atom type);
 void xdnd_selection_send (DndClass * dnd, XSelectionRequestEvent * request, unsigned char *data, int length);

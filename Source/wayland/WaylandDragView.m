@@ -33,7 +33,11 @@
 #include <GNUstepGUI/GSDragView.h>
 #include <GNUstepGUI/GSDisplayServer.h>
 #include "wayland/WaylandServer.h"
+#include "gsc/GSForeignDrop.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 #include <string.h>
 
@@ -51,6 +55,9 @@ extern NSWindow *GSWindowWithNumber(NSInteger windowNumber);
   struct wl_data_offer	*_destOffer;
   uint32_t		 _destEnterSerial;
   struct window		*_destWlWindow;
+  NSArray		*_destMimes;	// What the offer has
+  NSString		*_destMime;	// The one to accept, from another application
+  BOOL			 _destDropped;
 }
 + (id) sharedDragView;
 - (void) _writeMime: (const char *)mime toFD: (int)fd;
@@ -135,13 +142,34 @@ static const struct wl_data_source_listener data_source_listener = {
  * -[NSWindow sendEvent:] dispatches to the destination view, exactly as the
  * X11 backend does from XDND client messages. */
 
+/* The types of the newest offer, which its enter (or selection) event follows
+ * before another one is announced. */
+static NSMutableArray *offeredMimes = nil;
+
+static void
+do_offer(void *data, struct wl_data_offer *offer, const char *mime)
+{
+  [offeredMimes addObject: [NSString stringWithUTF8String: mime]];
+}
+
+static void
+do_source_actions(void *data, struct wl_data_offer *offer, uint32_t actions) {}
+
+static void
+do_action(void *data, struct wl_data_offer *offer, uint32_t action) {}
+
+static const struct wl_data_offer_listener data_offer_listener = {
+  do_offer, do_source_actions, do_action
+};
+
 static void
 dd_data_offer(void *data, struct wl_data_device *dd, struct wl_data_offer *offer)
 {
   /* A new offer is announced before the enter; the mime types follow on the
-   * offer object itself.  We accept during the drag once the view has said it
-   * wants the data, so nothing to do here beyond noting it exists. */
+   * offer object itself. */
   NSDebugLLog(@"NSDragging", @"wayland: data_offer %p", offer);
+  ASSIGN(offeredMimes, [NSMutableArray array]);
+  wl_data_offer_add_listener(offer, &data_offer_listener, NULL);
 }
 
 static void
@@ -237,6 +265,93 @@ static WaylandDragView *sharedDragView = nil;
 	}
     }
   close(fd);
+}
+
+/* Reads what another application drags, or returns nil when it doesn't send
+ * it in time. */
+- (NSData *) _dataFromOffer: (struct wl_data_offer *)offer
+		       mime: (NSString *)mime
+{
+  NSMutableData *data = [NSMutableData data];
+  NSDate	*limit;
+  char		 buffer[4096];
+  int		 fds[2];
+  BOOL		 done = NO;
+
+  if (mime == nil || pipe(fds) != 0)
+    {
+      return nil;
+    }
+  fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+  wl_data_offer_receive(offer, [mime UTF8String], fds[1]);
+  wl_display_flush([self _wlconfig]->display);
+  close(fds[1]);
+
+  limit = [NSDate dateWithTimeIntervalSinceNow: GSForeignDropTimeout];
+  while (!done)
+    {
+      struct pollfd p = { fds[0], POLLIN, 0 };
+      int	    ms = (int)([limit timeIntervalSinceNow] * 1000);
+      ssize_t	    n;
+
+      if (ms <= 0 || poll(&p, 1, ms) == 0)
+	{
+	  NSDebugLLog(@"NSDragging", @"wayland: no answer from the drag's source");
+	  data = nil;
+	  break;
+	}
+      n = read(fds[0], buffer, sizeof(buffer));
+      if (n > 0)
+	{
+	  [data appendBytes: buffer length: n];
+	}
+      else if (n == 0)
+	{
+	  done = YES;
+	}
+      else if (errno != EINTR && errno != EAGAIN)
+	{
+	  data = nil;
+	  break;
+	}
+    }
+  close(fds[0]);
+  return data;
+}
+
+/* Sets the pasteboard for a drag that another application started. */
+- (void) _readOffer: (struct wl_data_offer *)offer
+{
+  NSPasteboard *shared = [NSPasteboard pasteboardWithName: NSDragPboard];
+  NSEnumerator *e = [[shared types] objectEnumerator];
+  NSString     *type;
+  NSString     *text;
+  NSString     *uriList = nil;
+
+  /* GNUstep applications offer their pasteboard types as they are, and keep
+   * the data in NSDragPboard. */
+  while ((type = [e nextObject]) != nil)
+    {
+      if (![type isEqualToString: NSStringPboardType]
+	  && [_destMimes containsObject: type])
+	{
+	  ASSIGN(_destMime, type);
+	  ASSIGN(dragPasteboard, shared);
+	  return;
+	}
+    }
+
+  if ([_destMimes containsObject: @"text/uri-list"])
+    {
+      uriList = @"text/uri-list";
+    }
+  text = [[NSArray arrayWithObjects: @"text/plain;charset=utf-8",
+		   @"UTF8_STRING", @"text/plain", nil]
+    firstObjectCommonWithArray: _destMimes];
+  ASSIGN(_destMime, uriList != nil ? uriList : text);
+  ASSIGN(dragPasteboard, GSForeignDropPasteboard(
+    [self _dataFromOffer: offer mime: uriList],
+    [self _dataFromOffer: offer mime: text]));
 }
 
 - (void) _dragEnded: (NSDragOperation)op
@@ -378,6 +493,13 @@ static WaylandDragView *sharedDragView = nil;
   _destWlWindow = win;
   _destOffer = offer;
   _destEnterSerial = serial;
+  _destDropped = NO;
+  DESTROY(_destMime);
+  ASSIGN(_destMimes, offeredMimes);
+  if (!_dragActive && offer != NULL)
+    {
+      [self _readOffer: offer];
+    }
   destWindow = GSWindowWithNumber(win->window_id);
 
   /* Make the inherited NSDraggingInfo getters report a usable operation mask.
@@ -421,6 +543,7 @@ static WaylandDragView *sharedDragView = nil;
     {
       return;
     }
+  _destDropped = YES;
   [self _postDrag: GSAppKitDraggingDrop
 	       at: dragPoint
 	   window: _destWlWindow->window_id
@@ -438,6 +561,13 @@ static WaylandDragView *sharedDragView = nil;
 	   window: _destWlWindow->window_id
 	   action: NSDragOperationNone];
   _destWlWindow = NULL;
+  /* The compositor also sends leave after a drop, whose offer is still
+   * needed to say that it is finished. */
+  if (_destOffer != NULL && !_destDropped)
+    {
+      wl_data_offer_destroy(_destOffer);
+      _destOffer = NULL;
+    }
 }
 
 /* Called back by -[NSWindow sendEvent:] after it has run the view's dragging
@@ -457,7 +587,8 @@ static WaylandDragView *sharedDragView = nil;
 	  if (action != NSDragOperationNone && [[dragPasteboard types] count] > 0)
 	    {
 	      NSString *type = [[dragPasteboard types] objectAtIndex: 0];
-	      NSString *mime = [mimesForType(type) objectAtIndex: 0];
+	      NSString *mime = _destMime != nil ? _destMime
+		: (NSString *)[mimesForType(type) objectAtIndex: 0];
 
 	      wl_data_offer_set_actions(_destOffer,
 		WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY

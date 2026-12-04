@@ -54,6 +54,7 @@ NSDragOperation	GSDragOperationForAction(Atom xaction);
 @interface	XGDragView : GSDragView
 {
   Atom           *typelist;
+  NSDragOperation statusAction;	// What we last told another application
 }
 
 + (id) sharedDragView;

@@ -697,6 +697,39 @@ WaylandServer (Cursor)
       break;
     case GSOpenHandCursor:
       break;
+    case GSResizeTopLeftCursor:
+      cursor_name = "top_left_corner";
+      break;
+    case GSResizeTopRightCursor:
+      cursor_name = "top_right_corner";
+      break;
+    case GSResizeBottomLeftCursor:
+      cursor_name = "bottom_left_corner";
+      break;
+    case GSResizeBottomRightCursor:
+      cursor_name = "bottom_right_corner";
+      break;
+    case GSResizeTopLeftBottomRightCursor:
+      cursor_name = "nwse-resize";
+      break;
+    case GSResizeTopRightBottomLeftCursor:
+      cursor_name = "nesw-resize";
+      break;
+    case GSZoomInCursor:
+      cursor_name = "zoom-in";
+      break;
+    case GSZoomOutCursor:
+      cursor_name = "zoom-out";
+      break;
+    }
+  /* Not every theme has the newer names: leave those cursors to the
+   * image fallback rather than fail.
+   */
+  if (style >= GSResizeTopLeftCursor && strlen(cursor_name) != 0
+    && wl_cursor_theme_get_cursor(wlconfig->cursor_theme, cursor_name) == NULL)
+    {
+      NSDebugLog(@"cursor theme has no %s for style %d", cursor_name, style);
+      cursor_name = "";
     }
   if (strlen(cursor_name) != 0)
     {

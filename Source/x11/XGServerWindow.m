@@ -4442,6 +4442,24 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
   cursor_hidden = NO;
 }
 
+/* The cursor named name, or else fallback, in the cursor theme, or None
+ * when there is no theme or it has neither.
+ */
+static Cursor
+themeCursor(Display *dpy, const char *name, const char *fallback)
+{
+  Cursor cursor = None;
+
+#if HAVE_XCURSOR
+  cursor = XcursorLibraryLoadCursor(dpy, name);
+  if (cursor == None && fallback != NULL)
+    {
+      cursor = XcursorLibraryLoadCursor(dpy, fallback);
+    }
+#endif
+  return cursor;
+}
+
 - (void) standardcursor: (int)style : (void **)cid
 {
   Cursor cursor = None;
@@ -4481,9 +4499,38 @@ xgps_cursor_image(Display *xdpy, Drawable draw, const unsigned char *data,
     case GSResizeUpDownCursor:
       cursor = XCreateFontCursor(dpy, XC_sb_v_double_arrow);
       break;
+    case GSResizeTopLeftCursor:
+      cursor = XCreateFontCursor(dpy, XC_top_left_corner);
+      break;
+    case GSResizeTopRightCursor:
+      cursor = XCreateFontCursor(dpy, XC_top_right_corner);
+      break;
+    case GSResizeBottomLeftCursor:
+      cursor = XCreateFontCursor(dpy, XC_bottom_left_corner);
+      break;
+    case GSResizeBottomRightCursor:
+      cursor = XCreateFontCursor(dpy, XC_bottom_right_corner);
+      break;
+    /* The cursor font has no diagonal two-way or zoom cursors; cursor
+     * themes have them by name.
+     */
+    case GSResizeTopLeftBottomRightCursor:
+      cursor = themeCursor(dpy, "nwse-resize", "size_fdiag");
+      break;
+    case GSResizeTopRightBottomLeftCursor:
+      cursor = themeCursor(dpy, "nesw-resize", "size_bdiag");
+      break;
+    case GSZoomInCursor:
+      cursor = themeCursor(dpy, "zoom-in", NULL);
+      break;
+    case GSZoomOutCursor:
+      cursor = themeCursor(dpy, "zoom-out", NULL);
+      break;
     default:
       return;
     }
+  if (cursor == None)
+    return;
   if (cid)
     *cid = (void *)cursor;
 }

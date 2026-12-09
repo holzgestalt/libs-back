@@ -69,6 +69,28 @@ finishBuffer(struct pool_buffer *buf)
   return;
 }
 
+void
+destroyShmBuffer(struct pool_buffer *buf)
+{
+  if (buf == NULL)
+    {
+      return;
+    }
+  if (buf->surface)
+    {
+      cairo_surface_destroy(buf->surface);
+    }
+  if (buf->buffer)
+    {
+      wl_buffer_destroy(buf->buffer);
+    }
+  if (buf->data)
+    {
+      munmap(buf->data, buf->size);
+    }
+  free(buf);
+}
+
 static void
 buffer_handle_release(void *data, struct wl_buffer *wl_buffer)
 {
@@ -130,7 +152,7 @@ createShmBuffer(int width, int height, struct wl_shm *shm)
   uint32_t stride = cairo_format_stride_for_width(cairo_fmt, width);
   size_t   size = stride * height;
 
-  struct pool_buffer * buf = malloc(sizeof(struct pool_buffer));
+  struct pool_buffer * buf = calloc(1, sizeof(struct pool_buffer));
 
   void *data = NULL;
   if (size > 0)
@@ -152,6 +174,12 @@ createShmBuffer(int width, int height, struct wl_shm *shm)
         }
 
       buf->pool = wl_shm_create_pool(shm, buf->poolfd, size);
+      /* libwayland sends the compositor its own copy of the descriptor,
+       * and the mapping stays valid without it: keeping it would use up
+       * one descriptor for every buffer until the process runs out.
+       */
+      close(buf->poolfd);
+      buf->poolfd = -1;
       buf->buffer = wl_shm_pool_create_buffer(buf->pool, 0, width, height,
 					      stride, wl_fmt);
       wl_buffer_add_listener(buf->buffer, &buffer_listener, buf);

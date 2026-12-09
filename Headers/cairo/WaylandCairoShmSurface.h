@@ -46,6 +46,12 @@ struct pool_buffer
 struct pool_buffer *
 createShmBuffer(int width, int height, struct wl_shm *shm);
 
+/* Destroys a buffer from createShmBuffer() at once, for an owner that
+ * keeps it itself rather than through a WaylandCairoShmSurface.
+ */
+void
+destroyShmBuffer(struct pool_buffer *buf);
+
 @interface WaylandCairoShmSurface : CairoSurface
 {
   struct pool_buffer *pbuffer;

@@ -39,8 +39,6 @@
 #include <linux/input.h>
 #include "wayland-cursor.h"
 
-extern void wl_cursor_destroy(struct wl_cursor *cursor);
-
 // XXX should this be configurable by the user?
 #define DOUBLECLICK_DELAY 300
 #define DOUBLECLICK_MOVE_THREASHOLD 3
@@ -631,6 +629,10 @@ WaylandServer (Cursor)
     {
       return;
     }
+  if (wlconfig->cursor == NULL)
+    {
+      return;
+    }
   // restore  the previous surface
   wl_pointer_set_cursor(wlconfig->pointer.wlpointer, wlconfig->pointer.serial,
 			wlconfig->cursor->surface,
@@ -762,11 +764,16 @@ WaylandServer (Cursor)
 
   struct pool_buffer *pbuffer
     = createShmBuffer(width, height, wlconfig->shm);
+  if (pbuffer == NULL)
+    {
+      NSDebugLog(@"unable to create a %dx%d cursor buffer", width, height);
+      return;
+    }
 
   // TODO should check if the bitmaprep format is compatible
   memcpy(pbuffer->data, data, [raw_img bytesPerPlane]);
 
-  struct cursor * wayland_cursor = malloc(sizeof(struct cursor));
+  struct cursor * wayland_cursor = calloc(1, sizeof(struct cursor));
 
   struct wl_cursor * cursor = malloc(sizeof(struct wl_cursor));
   cursor->image_count = 1;
@@ -782,6 +789,7 @@ WaylandServer (Cursor)
   wayland_cursor->cursor = cursor;
   wayland_cursor->image = cursor_image;
   wayland_cursor->buffer = pbuffer->buffer;
+  wayland_cursor->pbuffer = pbuffer;
   *cid = wayland_cursor;
 }
 
@@ -842,11 +850,28 @@ WaylandServer (Cursor)
 
 - (void)freecursor:(void *)cid
 {
-  // the cursor should be deallocated
-  struct cursor * c = cid;
-  wl_cursor_destroy(c->cursor);
-  wl_buffer_destroy(c->buffer);
-  free(cid);
+  struct cursor *c = cid;
+
+  if (c == NULL)
+    {
+      return;
+    }
+  if (wlconfig->cursor == c)
+    {
+      wlconfig->cursor = NULL;
+    }
+  /* A theme cursor's wl_cursor and buffer belong to the cursor theme;
+   * libwayland-cursor has no call to free one cursor of a theme.  Only a
+   * cursor made from an image owns them.
+   */
+  if (c->pbuffer)
+    {
+      free(c->cursor->images[0]);
+      free(c->cursor->images);
+      free(c->cursor);
+      destroyShmBuffer(c->pbuffer);
+    }
+  free(c);
 }
 
 - (void)setIgnoreMouse:(BOOL)ignoreMouse :(int)win

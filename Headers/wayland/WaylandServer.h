@@ -71,6 +71,10 @@ struct cursor
   struct wl_surface *surface;
   struct wl_cursor_image *image;
   struct wl_buffer *buffer;
+  /* Set for a cursor made from an image, which owns cursor, image and
+   * this buffer.  NULL for a theme cursor: those belong to the theme.
+   */
+  struct pool_buffer *pbuffer;
 };
 
 typedef struct _WaylandConfig

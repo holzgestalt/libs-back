@@ -301,12 +301,15 @@ BOOL CALLBACK LoadDisplayMonitorInfo(HMONITOR hMonitor,
   // Keep extra space for each window, for OFF_LEVEL and OFF_ORDERED
   wc.cbWndExtra = WIN_EXTRABYTES; 
   wc.hInstance = hinstance; 
-  wc.hIcon = NULL;//currentAppIcon;
+  // Use the executable's application icon when it provides resource 1.
+  wc.hIcon = LoadIconW(hinstance, MAKEINTRESOURCEW(1));
   wc.hCursor = LoadCursor(NULL, IDC_ARROW);
   wc.hbrBackground = GetStockObject(WHITE_BRUSH); 
   wc.lpszMenuName =  NULL; 
   wc.lpszClassName = L"GNUstepWindowClass";
-  wc.hIconSm = NULL;//currentAppIcon;
+  wc.hIconSm = LoadImageW(hinstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                          GetSystemMetrics(SM_CXSMICON),
+                          GetSystemMetrics(SM_CYSMICON), LR_SHARED);
 
   if (!RegisterClassExW(&wc))
        return;

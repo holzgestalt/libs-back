@@ -131,6 +131,7 @@ pointer_handle_leave(void *data, struct wl_pointer *pointer, uint32_t serial,
     {
       if (wlconfig->pointer.captured == NULL)
         {
+          wlconfig->pointer.pressedButtons = 0;
           window = wlconfig->pointer.focus;
           NSEvent		  *event;
           NSPoint	     eventLocation;
@@ -257,6 +258,27 @@ pointer_handle_button(void *data, struct wl_pointer *pointer, uint32_t serial,
   int			       tick;
   int			       buttonNumber;
   enum wl_pointer_button_state state = state_w;
+  NSUInteger buttonMask = 0;
+
+  switch (button)
+    {
+      case BTN_LEFT: buttonMask = 1U << 0; break;
+      case BTN_RIGHT: buttonMask = 1U << 1; break;
+      case BTN_MIDDLE: buttonMask = 1U << 2; break;
+      case BTN_SIDE: buttonMask = 1U << 3; break;
+      case BTN_EXTRA: buttonMask = 1U << 4; break;
+      default: return;
+    }
+  if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+    wlconfig->pointer.pressedButtons |= buttonMask;
+  else if (state == WL_POINTER_BUTTON_STATE_RELEASED)
+    wlconfig->pointer.pressedButtons &= ~buttonMask;
+  else
+    return;
+
+  // The event delivery below currently supports the three primary buttons.
+  if (button != BTN_LEFT && button != BTN_RIGHT && button != BTN_MIDDLE)
+    return;
 
   struct window		*window = wlconfig->pointer.focus;
 
@@ -593,6 +615,25 @@ WaylandServer (Cursor)
   }
 
   return NSMakePoint(x, y);
+}
+
+- (NSInteger) windowNumberAtPoint: (NSPoint)point
+       belowWindowWithWindowNumber: (NSInteger)windowNumber
+{
+  // Wayland exposes the pointer's focused surface, but not a global window list.
+  if (windowNumber == 0 && NSEqualPoints(point, [self mouselocation]))
+    {
+      struct window *window = wlconfig->pointer.focus;
+
+      return window != NULL && !window->ignoreMouse ? window->window_id : 0;
+    }
+  return [super windowNumberAtPoint: point
+          belowWindowWithWindowNumber: windowNumber];
+}
+
+- (NSUInteger) pressedMouseButtons
+{
+  return wlconfig->pointer.pressedButtons;
 }
 
 - (BOOL)capturemouse:(int)win

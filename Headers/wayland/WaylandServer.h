@@ -56,6 +56,7 @@ struct pointer
   uint32_t		       button;
   NSTimeInterval	   last_timestamp;
   enum wl_pointer_button_state button_state;
+  NSUInteger         pressedButtons;
 
   uint32_t axis_source;
 

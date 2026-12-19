@@ -51,6 +51,7 @@ seat_handle_capabilities(void *data, struct wl_seat *seat,
       else
 	wl_pointer_destroy(wlconfig->pointer.wlpointer);
       wlconfig->pointer.wlpointer = NULL;
+      wlconfig->pointer.pressedButtons = 0;
     }
 
   wl_display_dispatch_pending(wlconfig->display);

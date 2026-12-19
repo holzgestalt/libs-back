@@ -2348,6 +2348,48 @@ LRESULT CALLBACK windowEnumCallback(HWND hwnd, LPARAM lParam)
   return [self mouselocation];
 }
 
+- (NSInteger) windowNumberAtPoint: (NSPoint)point
+       belowWindowWithWindowNumber: (NSInteger)windowNumber
+{
+  if (windowNumber == 0)
+    {
+      HWND hwnd = WindowFromPoint(GSScreenPointToMS(point));
+
+      if (hwnd == NULL)
+        return 0;
+      hwnd = GetAncestor(hwnd, GA_ROOT);
+      NSWindow *window = GSWindowWithNumber((int)(intptr_t)hwnd);
+
+      if (window == nil)
+        return 0;
+      if (![window ignoresMouseEvents])
+        return [window windowNumber];
+
+      windowNumber = [window windowNumber];
+    }
+  return [super windowNumberAtPoint: point
+          belowWindowWithWindowNumber: windowNumber];
+}
+
+- (NSUInteger) pressedMouseButtons
+{
+  NSUInteger buttons = 0;
+  BOOL swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
+
+  if (GetAsyncKeyState(VK_LBUTTON) & 0x8000)
+    buttons |= 1U << (swapped ? 1 : 0);
+  if (GetAsyncKeyState(VK_RBUTTON) & 0x8000)
+    buttons |= 1U << (swapped ? 0 : 1);
+  if (GetAsyncKeyState(VK_MBUTTON) & 0x8000)
+    buttons |= 1U << 2;
+  if (GetAsyncKeyState(VK_XBUTTON1) & 0x8000)
+    buttons |= 1U << 3;
+  if (GetAsyncKeyState(VK_XBUTTON2) & 0x8000)
+    buttons |= 1U << 4;
+
+  return buttons;
+}
+
 - (BOOL) capturemouse: (int) winNum
 {
   NSDebugLLog(@"WTrace", @"capturemouse: %d", winNum);

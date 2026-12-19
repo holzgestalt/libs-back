@@ -2824,6 +2824,59 @@ process_modifier_flags(unsigned int state)
   return p;
 }
 
+- (NSInteger) windowNumberAtPoint: (NSPoint)point
+       belowWindowWithWindowNumber: (NSInteger)windowNumber
+{
+  if (windowNumber == 0)
+    {
+      Window root = [self xDisplayRootWindow];
+      Window child = None;
+      int x, y;
+
+      if (!(point.x >= 0 && point.x < xScreenSize.width
+            && point.y > 0 && point.y <= xScreenSize.height))
+        return 0;
+
+      if (XTranslateCoordinates(dpy, root, root, (int)point.x,
+          (int)(xScreenSize.height - point.y), &x, &y, &child))
+        {
+          gswindow_device_t *window = [XGServer _windowForXWindow: child];
+
+          if (window == NULL)
+            window = [XGServer _windowForXParent: child];
+          if (window == NULL)
+            return 0;
+          if (![GSWindowWithNumber(window->number) ignoresMouseEvents])
+            return window->number;
+
+          windowNumber = window->number;
+        }
+    }
+  return [super windowNumberAtPoint: point
+          belowWindowWithWindowNumber: windowNumber];
+}
+
+- (NSUInteger) pressedMouseButtons
+{
+  Window root, child;
+  int rootX, rootY, winX, winY;
+  unsigned int state = 0;
+  NSUInteger buttons = 0;
+
+  XQueryPointer(dpy, [self xDisplayRootWindow], &root, &child,
+                &rootX, &rootY, &winX, &winY, &state);
+  if (clickTime == 0)
+    [self initializeMouse];
+  if (state & generic.lMouseMask)
+    buttons |= 1U << (swapMouseButtons ? 1 : 0);
+  if (state & generic.rMouseMask)
+    buttons |= 1U << (swapMouseButtons ? 0 : 1);
+  if (state & generic.mMouseMask)
+    buttons |= 1U << 2;
+
+  return buttons;
+}
+
 - (NSEvent*) getEventMatchingMask: (unsigned)mask
                        beforeDate: (NSDate*)limit
                            inMode: (NSString*)mode

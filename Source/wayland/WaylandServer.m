@@ -34,12 +34,15 @@
 #include <AppKit/NSEvent.h>
 #include <AppKit/NSWindow.h>
 #include <AppKit/NSMenu.h>
+#include <Foundation/NSBundle.h>
 #include <Foundation/NSConnection.h>
+#include <Foundation/NSProcessInfo.h>
 #include <Foundation/NSRunLoop.h>
 #include <Foundation/NSException.h>
 #include <Foundation/NSDebug.h>
 #include <Foundation/NSValue.h>
 
+#include <string.h>
 #include <unistd.h>
 #include <xkbcommon/xkbcommon.h>
 #include <linux/input.h>
@@ -178,6 +181,38 @@ int
 NSToWayland(struct window *window, int ns_y)
 {
   return (window->output->height - ns_y - window->height);
+}
+
+/* The Wayland app ID of the application's windows: the main bundle's
+ * CFBundleIdentifier, else the process name, with every character but
+ * A-Za-z0-9._- replaced by an underscore. Desktops like GNOME Shell take a
+ * window's icon and name from the desktop entry with this name
+ * (<app ID>.desktop), the one a package installs for the application. */
+static const char *
+application_id(void)
+{
+  static char *identifier = NULL;
+
+  if (identifier == NULL)
+    {
+      NSString *name = [[NSBundle mainBundle] bundleIdentifier];
+      const char *cString;
+      size_t i;
+
+      if ([name length] == 0)
+        name = [[NSProcessInfo processInfo] processName];
+      cString = [name UTF8String];
+      identifier = strdup(cString ? cString : "GNUstep");
+      for (i = 0; identifier[i] != '\0'; i++)
+        {
+          char c = identifier[i];
+
+          if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'))
+            identifier[i] = '_';
+        }
+    }
+  return identifier;
 }
 
 @class NSMenuPanel;
@@ -1012,6 +1047,7 @@ WaylandServer (SurfaceRoles)
       window->xdg_surface
 	= xdg_wm_base_get_xdg_surface(wlconfig->wm_base, window->surface);
       window->toplevel = xdg_surface_get_toplevel(window->xdg_surface);
+      xdg_toplevel_set_app_id(window->toplevel, application_id());
 
       xdg_toplevel_add_listener(window->toplevel, &xdg_toplevel_listener,
 				window);

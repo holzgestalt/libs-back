@@ -645,8 +645,7 @@ appendBezierToCairo(cairo_t *ct, NSBezierPath *bpath)
       while (i)
         {
           i--;
-          // FIXME: When using the correct values, some dashes look wrong
-          dpat[i] = doubleFromUserSpace(ctm, pat[i]) * 1.4;
+          dpat[i] = doubleFromUserSpace(ctm, pat[i]);
         }
       cairo_set_dash(_ct, dpat, size, doffset);
       GS_ENDITEMBUF();
